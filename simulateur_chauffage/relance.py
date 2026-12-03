@@ -10,27 +10,37 @@ from .simulation import Simulation
 from .unites import SECONDES_PAR_HEURE
 
 
-def ressentie_a_l_arrivee(grille, parametres, profil, scenario, arrivee_h):
-    """Température ressentie (°C) à l'heure d'arrivée, pour un scénario donné."""
+def confort_atteint(grille, parametres, profil, scenario, relance_h, arrivee_h, cible):
+    """Vrai si la température ressentie atteint ``cible`` entre la relance et l'arrivée.
+
+    Une fois la cible atteinte, le thermostat la maintient (en moyenne) jusqu'à
+    l'arrivée : c'est donc le bon critère, quel que soit le moment du cycle
+    marche/arrêt où tombe l'arrivée.
+    """
     simulation = Simulation(grille, parametres, profil, scenario)
-    simulation.avancer(arrivee_h * SECONDES_PAR_HEURE)
-    return simulation.temperature_ressentie
+    simulation.avancer(relance_h * SECONDES_PAR_HEURE)
+    return atteint_avant(simulation, arrivee_h * SECONDES_PAR_HEURE, cible)
 
 
-def confort_atteint(grille, parametres, profil, scenario, arrivee_h, cible):
-    return ressentie_a_l_arrivee(grille, parametres, profil, scenario, arrivee_h) >= cible
+def atteint_avant(simulation, fin_s, cible):
+    """Avance pas à pas jusqu'à ``fin_s`` ; s'arrête dès que le ressenti atteint ``cible``."""
+    while simulation.temperature_ressentie < cible:
+        if simulation.temps >= fin_s - 1e-6:
+            return False
+        simulation.pas(min(simulation.dt, fin_s - simulation.temps))
+    return True
 
 
 def heure_relance_optimale(grille, parametres, profil, fabrique_scenario, arrivee_h, cible,
                            fenetre_h=24.0, precision_h=5 / 60):
-    """Heure de relance la plus tardive (h) qui donne ``cible`` °C ressentis à l'arrivée.
+    """Heure de relance la plus tardive (h) qui donne ``cible`` °C ressentis à l'arrivée (20 °C pour Rézal).
 
     ``fabrique_scenario(heure_relance)`` renvoie le scénario pour une heure de
     relance donnée. Renvoie ``arrivee_h`` si aucune relance anticipée n'est
     nécessaire, et None si même une relance ``fenetre_h`` heures avant ne suffit pas.
     """
     def essai(heure):
-        return confort_atteint(grille, parametres, profil, fabrique_scenario(heure), arrivee_h, cible)
+        return confort_atteint(grille, parametres, profil, fabrique_scenario(heure), heure, arrivee_h, cible)
 
     if essai(arrivee_h):
         return arrivee_h

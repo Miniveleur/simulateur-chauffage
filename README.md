@@ -104,7 +104,7 @@ Par défaut, le thermostat régule sur cette température ressentie (`regulation
 
 Un scénario (`scenario.py`) est une suite de périodes : heure de début, nombre d'occupants, consigne. Exemple d'une journée de ski : 20 °C la nuit, hors-gel (7 °C) à partir de 9 h, relance à une heure donnée, retour des skieurs à 17 h.
 
-`relance.py` cherche l'heure de relance la plus tardive qui donne la température ressentie voulue à l'arrivée. Elle procède par dichotomie : chaque essai coupe en deux l'intervalle possible, donc une dizaine de simulations suffit pour une précision de 5 min sur une fenêtre de 24 h.
+`relance.py` cherche l'heure de relance la plus tardive pour laquelle la température ressentie atteint 20 °C avant l'arrivée. Une fois atteinte, le thermostat la maintient en moyenne à 20 °C jusqu'au retour des occupants. Elle procède par dichotomie : chaque essai coupe en deux l'intervalle possible, donc une dizaine de simulations suffit pour une précision de 5 min sur une fenêtre de 24 h.
 
 Pour comparer, l'option `--inertie_murs non` retire la masse des murs : la pièce redevient un simple volume d'air.
 

@@ -35,14 +35,14 @@ def test_dichotomie():
 
 def test_relance_optimale_coherente(grille):
     """L'heure trouvée donne le confort, et 15 min plus tard ne le donne plus."""
-    p, profil, cible = Parametres(), profil_constant(-10.0), 19.5
+    p, profil, cible = Parametres(), profil_constant(-10.0), 20.0
     h = heure_relance_optimale(grille, p, profil, journee_ski, 17.0, cible, fenetre_h=8.0, precision_h=0.25)
     assert 9.0 < h < 17.0
-    assert confort_atteint(grille, p, profil, journee_ski(h), 17.0, cible)
-    assert not confort_atteint(grille, p, profil, journee_ski(h + 0.25), 17.0, cible)
+    assert confort_atteint(grille, p, profil, journee_ski(h), h, 17.0, cible)
+    assert not confort_atteint(grille, p, profil, journee_ski(h + 0.25), h + 0.25, 17.0, cible)
 
 
 def test_relance_impossible(grille):
     p = Parametres(puissance_radiateur=200.0)
-    h = heure_relance_optimale(grille, p, profil_constant(-20.0), journee_ski, 17.0, 19.5, fenetre_h=4.0)
+    h = heure_relance_optimale(grille, p, profil_constant(-20.0), journee_ski, 17.0, 20.0, fenetre_h=4.0)
     assert h is None
