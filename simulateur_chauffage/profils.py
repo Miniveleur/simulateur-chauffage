@@ -55,6 +55,31 @@ def demi_sinus(fraction):
     return 0.5 - 0.5 * math.cos(math.pi * fraction)
 
 
+@dataclass(frozen=True, eq=False)
+class ProfilMesure:
+    """Série mesurée à pas régulier : une moyenne par intervalle, tenue constante sur l'intervalle.
+
+    La valeur i couvre [i x intervalle, (i + 1) x intervalle[. Avant le début et
+    après la fin, on garde la première et la dernière valeur.
+    """
+
+    nom: str
+    valeurs: tuple
+    intervalle_s: float
+
+    def __post_init__(self):
+        if not self.valeurs or self.intervalle_s <= 0:
+            raise ValueError("Il faut au moins une valeur et un intervalle positif")
+
+    def valeur(self, temps_s):
+        indice = int(temps_s // self.intervalle_s)
+        return self.valeurs[min(max(indice, 0), len(self.valeurs) - 1)]
+
+    def temperature(self, temps_s):
+        """Text (°C) à l'instant ``temps_s``, comme pour les profils types."""
+        return self.valeur(temps_s)
+
+
 def profil_constant(temperature):
     """Profil plat, utile pour les tests et le réglage manuel."""
     return ProfilText("Constant", temperature, temperature)

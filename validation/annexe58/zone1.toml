@@ -1,0 +1,42 @@
+# Zone 1 de la maison jumelle O5 (Fraunhofer IBP, Holzkirchen), vue comme une seule pièce :
+# séjour, couloir, chambre enfant et salle de bain, reliés par de grandes ouvertures.
+# Dimensions ESTIMÉES (la spécification renvoie aux plans, sans cotes lisibles) :
+# 9,0 m x 6,0 m = 54 m2 au sol. Hauteur mesurée 2,495 m.
+# Les surfaces vraies des murs et fenêtres sont fixées dans modele.py ; la géométrie
+# ci-dessous sert seulement à placer les mailles et les radiateurs.
+
+nom = "Maison jumelle O5, zone 1 (séjour, couloir, chambre enfant, salle de bain)"
+largeur = 9.0
+profondeur = 6.0
+hauteur = 2.495
+pas = 0.6
+facade = "sud"
+
+[[fenetres]]
+debut = 1.2
+fin = 7.8
+hauteur = 1.4
+
+# Ordre imposé : séjour, chambre enfant, salle de bain (colonnes de puissance mesurée).
+[[radiateurs]]
+nom = "Séjour"
+x = 2.1
+y = 0.3
+
+[[radiateurs]]
+nom = "Chambre enfant"
+x = 5.7
+y = 0.3
+
+[[radiateurs]]
+nom = "Salle de bain"
+x = 8.1
+y = 0.3
+
+# Mur extérieur : brique alvéolaire 30 cm isolée par l'extérieur (spec. tableau 2).
+[construction]
+epaisseur_facade = 0.30
+epaisseur_parois_interieures = 0.24
+masse_volumique = 800.0
+capacite_massique = 1000.0
+conductivite = 0.22

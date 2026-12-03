@@ -165,3 +165,21 @@ Ce qu'on trouve dans la spécification :
   colonne « Kitchen heat exchange with ductwork » du classeur (non reprise dans le CSV).
 - Radiateurs électriques Dimplex AKO K 810/K 811, 30 % rayonnement / 70 % convection, réponse en 1–2 min ;
   un par pièce sauf le couloir (p. 19–20).
+
+## 7. Comparaison avec le simulateur
+
+Lancer depuis la racine du dépôt (environ 6 min sur un cœur) :
+
+    PYTHONPATH=. python -m validation.annexe58.comparer
+
+- `zone1.toml` : la zone 1 vue comme une seule pièce de 9 m x 6 m (dimensions **estimées**), maillage 60 cm.
+- `donnees.py` : lecture du CSV en séries à pas de 10 min (temps compté depuis le 09.04.2014 00:00 CET).
+- `modele.py` : valeurs de la spécification, et ce que la chambre type n'a pas (voisins à température mesurée,
+  ventilation mesurée, soleil à travers les vitrages, puissance de chauffage imposée).
+- `comparer.py` : réglage d'un paramètre sur la fin de l'initialisation (24 au 29 avril), simulation des
+  8 semaines, indicateurs par phase, test en énergie sur la réinitialisation, figures.
+- `resultats/` : figures, indicateurs (`indicateurs.csv`), réglage (`reglage.csv`), énergie, séries à 10 min.
+
+Résultat (modèle réglé, température moyenne de la zone 1) : écart moyen absolu entre −0,2 et +0,2 K
+selon la phase, RMSE de 0,5 à 0,7 K, énergie de chauffage à 30 °C sur 5 jours à +2,4 % de la mesure.
+Le compte rendu détaillé est dans le dossier du projet.
