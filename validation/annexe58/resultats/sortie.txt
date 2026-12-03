@@ -1,0 +1,32 @@
+                                 modèle  UA ajouté (W/K)  UA vers Text (W/K)  UA vers voisins (W/K)  RMSE sur le réglage (K)
+                               a priori             0.00               30.42                  54.33                     3.20
+        pertes en plus vers l'extérieur            19.69               50.11                  54.33                     0.80
+pertes en plus vers les voisins à 22 °C            56.13               30.42                 110.46                     0.69
+                 phase         période  biais (K)  RMSE (K)  écart max (K)  points                                  modèle
+  Initialisation 30 °C            tout       2.27      2.57           4.17    2887                                a priori
+  Initialisation 30 °C nuit 22 h - 6 h       2.60      2.83           4.11     967                                a priori
+                 ROLBS            tout       4.34      4.53           7.54    2161                                a priori
+                 ROLBS nuit 22 h - 6 h       4.62      4.78           7.44     721                                a priori
+Réinitialisation 30 °C            tout       3.17      3.22           4.18     865                                a priori
+Réinitialisation 30 °C nuit 22 h - 6 h       3.53      3.54           4.12     289                                a priori
+       Évolution libre            tout       1.19      1.83           3.92    1621                                a priori
+       Évolution libre nuit 22 h - 6 h       1.49      2.06           3.80     522                                a priori
+  Initialisation 30 °C            tout      -0.78      1.24           4.37    2887         pertes en plus vers l'extérieur
+  Initialisation 30 °C nuit 22 h - 6 h      -0.52      1.06           4.07     967         pertes en plus vers l'extérieur
+                 ROLBS            tout       0.35      0.98           2.84    2161         pertes en plus vers l'extérieur
+                 ROLBS nuit 22 h - 6 h       0.58      1.04           2.73     721         pertes en plus vers l'extérieur
+Réinitialisation 30 °C            tout      -0.53      0.75           2.02     865         pertes en plus vers l'extérieur
+Réinitialisation 30 °C nuit 22 h - 6 h      -0.26      0.44           0.74     289         pertes en plus vers l'extérieur
+       Évolution libre            tout      -0.76      1.32           2.85    1621         pertes en plus vers l'extérieur
+       Évolution libre nuit 22 h - 6 h      -0.56      1.20           2.45     522         pertes en plus vers l'extérieur
+  Initialisation 30 °C            tout      -0.24      0.73           3.51    2887 pertes en plus vers les voisins à 22 °C
+  Initialisation 30 °C nuit 22 h - 6 h       0.09      0.57           3.10     967 pertes en plus vers les voisins à 22 °C
+                 ROLBS            tout       0.17      0.60           2.19    2161 pertes en plus vers les voisins à 22 °C
+                 ROLBS nuit 22 h - 6 h       0.46      0.67           1.89     721 pertes en plus vers les voisins à 22 °C
+Réinitialisation 30 °C            tout      -0.20      0.51           1.44     865 pertes en plus vers les voisins à 22 °C
+Réinitialisation 30 °C nuit 22 h - 6 h       0.15      0.30           1.38     289 pertes en plus vers les voisins à 22 °C
+       Évolution libre            tout      -0.16      0.49           1.21    1621 pertes en plus vers les voisins à 22 °C
+       Évolution libre nuit 22 h - 6 h       0.13      0.40           0.82     522 pertes en plus vers les voisins à 22 °C
+Modèle retenu : pertes en plus vers les voisins à 22 °C
+                            période                                  modèle  mesure (kWh)  simulateur (kWh)  écart (%)  T moyenne mesurée  T moyenne simulée
+2014-05-15 00:00 - 2014-05-20 01:00 pertes en plus vers les voisins à 22 °C        174.22             178.4        2.4              29.95               30.0
