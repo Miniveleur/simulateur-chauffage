@@ -87,4 +87,4 @@ def test_series_excel_pointent_les_bonnes_colonnes(tmp_path, grille):
     dossier = exporter_cycle(tmp_path, resume, sim.historique, sim.parametres)
     feuille = load_workbook(dossier / "cycle.xlsx")["Séries"]
     assert feuille.cell(1, 4).value == "t_moyenne_c"
-    assert feuille.cell(1, 8).value == "puissance_radiateurs_w"
+    assert feuille.cell(1, 10).value == "puissance_radiateurs_w"

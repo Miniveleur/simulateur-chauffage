@@ -1,6 +1,8 @@
 import matplotlib.pyplot as plt
 import pytest
 
+from simulateur_chauffage.simulation import Parametres
+
 from simulateur_chauffage.interface import InterfaceSimulateur
 
 
@@ -22,7 +24,7 @@ def test_reglages_verrouilles_pendant_le_cycle(interface):
 def test_parametres_figes_pendant_le_cycle(interface):
     interface.lancer_cycle()
     interface.curseurs["puissance_radiateur"].set_val(2500)
-    assert interface.simulation.parametres.puissance_radiateur == 1000
+    assert interface.simulation.parametres.puissance_radiateur == Parametres().puissance_radiateur
 
 
 def test_cycle_complet_exporte(interface, tmp_path):
@@ -63,7 +65,7 @@ def test_clic_sur_curseur_verrouille_ignore(interface):
     interface.lancer_cycle()
     curseur = interface.curseurs["puissance_radiateur"]
     _cliquer(interface.figure, curseur.ax)
-    assert curseur.val == 1000
+    assert curseur.val == Parametres().puissance_radiateur
 
 
 def test_clic_sur_curseur_libre_pris_en_compte(interface):

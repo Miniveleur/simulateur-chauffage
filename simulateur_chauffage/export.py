@@ -20,6 +20,8 @@ NOMS_COLONNES = {
     "t_moyenne": "t_moyenne_c",
     "t_min": "t_min_c",
     "t_max": "t_max_c",
+    "t_mur_facade": "t_mur_facade_c",
+    "t_parois_interieures": "t_parois_interieures_c",
     "fraction_marche": "fraction_marche",
     "puissance_radiateurs": "puissance_radiateurs_w",
     "puissance_pertes": "pertes_facade_w",
@@ -146,7 +148,7 @@ def graphique_temps(feuille, titre, axe_y, champs):
 
 def feuille_courbes(classeur, series):
     feuille = classeur.create_sheet("Courbes")
-    feuille.add_chart(graphique_temps(series, "Températures", "°C", ["t_ext", "t_moyenne"]), "A1")
+    feuille.add_chart(graphique_temps(series, "Températures", "°C", ["t_ext", "t_moyenne", "t_parois_interieures"]), "A1")
     feuille.add_chart(graphique_temps(series, "Puissances", "W",
                                       ["puissance_radiateurs", "puissance_pertes"]), "A20")
 

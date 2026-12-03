@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from .enveloppe import renouvellement_vol_par_heure
+
 from .unites import JOULES_PAR_KWH, SECONDES_PAR_HEURE, SECONDES_PAR_MINUTE
 
 
@@ -13,6 +15,7 @@ def resume_cycle(simulation, duree_cycle, nom_piece=""):
         **contexte_cycle(simulation, duree_cycle, nom_piece),
         **indicateurs_energie(simulation, duree_cycle),
         **indicateurs_temperature(simulation),
+        **indicateurs_enveloppe(simulation),
         **{f"param_{cle}": valeur for cle, valeur in simulation.parametres.en_dict().items()},
     }
 
@@ -43,6 +46,18 @@ def indicateurs_temperature(simulation):
         "t_moyenne_cycle_c": float(np.mean(historique.t_moyenne)),
         "t_ext_min_c": float(np.min(historique.t_ext)),
         "t_ext_max_c": float(np.max(historique.t_ext)),
+    }
+
+
+def indicateurs_enveloppe(simulation):
+    """Grandeurs de l'enveloppe utiles pour relire un cycle."""
+    g = simulation.grille
+    volume = g.nb_mailles_air * g.pas ** 2 * g.hauteur
+    e = simulation.enveloppe
+    return {
+        "ua_total_w_par_k": e.ua_total,
+        "renouvellement_air_vol_par_h": renouvellement_vol_par_heure(e, volume),
+        "capacite_parois_mj_par_k": float(e.c_mur.sum() + e.c_masse.sum()) / 1e6,
     }
 
 

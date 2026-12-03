@@ -25,6 +25,19 @@ def duree_positive(texte):
     return duree
 
 
+def lire_booleen(texte):
+    """Accepte oui/non, true/false, 1/0."""
+    valeurs = {"oui": True, "true": True, "1": True, "non": False, "false": False, "0": False}
+    if texte.lower() not in valeurs:
+        raise argparse.ArgumentTypeError("valeur attendue : oui ou non")
+    return valeurs[texte.lower()]
+
+
+def lecteur_valeur(defaut):
+    """Fonction de conversion d'un argument selon le type de la valeur par défaut."""
+    return lire_booleen if isinstance(defaut, bool) else type(defaut)
+
+
 def creer_analyseur():
     analyseur = argparse.ArgumentParser(description="Simulation d'un cycle de chauffage")
     analyseur.add_argument("--piece", default=str(PIECE_PAR_DEFAUT), help="fichier TOML de la pièce")
@@ -32,8 +45,8 @@ def creer_analyseur():
     analyseur.add_argument("--duree", type=duree_positive, default=24.0, help="durée du cycle en heures")
     analyseur.add_argument("--sortie", default="resultats", help="dossier des exports")
     for champ in fields(Parametres):
-        aide = "par défaut : surface du mur de la pièce" if champ.name == "surface_facade" else None
-        analyseur.add_argument(f"--{champ.name}", type=type(champ.default), default=None, help=aide)
+        analyseur.add_argument(f"--{champ.name}", type=lecteur_valeur(champ.default), default=None,
+                               help=f"défaut : {champ.default}")
     return analyseur
 
 

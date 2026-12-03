@@ -34,12 +34,6 @@ def test_pas_de_flux_a_travers_un_obstacle():
     assert somme.tolist() == [[0.0, 0.0, 0.0]]
 
 
-def test_conductance_totale_vaut_hS(grille):
-    g = physique.conductance_facade(grille, 2.0, 10.0)
-    assert g.sum() == pytest.approx(20.0)
-    assert (g[~grille.facade] == 0).all()
-
-
 def test_occupants_100W_par_personne(grille):
     assert physique.puissance_occupants(grille, 3).sum() == pytest.approx(300.0)
 
@@ -70,23 +64,6 @@ def test_schema_instable_au_dessus_de_la_limite():
     assert _evolution_damier(1.1) > 1e3
 
 
-def test_pertes_loi_de_newton():
-    g = np.array([[5.0, 0.0]])
-    p = physique.puissance_pertes(np.array([[20.0, 20.0]]), g, -10.0)
-    assert p.tolist() == [[150.0, 0.0]]
-
-
-def test_fenetre_perd_plus_que_le_mur(piece):
-    from dataclasses import replace
-
-    from simulateur_chauffage.piece import construire_grille
-
-    grille = construire_grille(replace(piece, poids_fenetre=4.0))
-    g = physique.conductance_facade(grille, 2.0, 10.0)
-    assert g.sum() == pytest.approx(20.0)
-    assert g[grille.fenetre].min() == pytest.approx(4 * g[grille.facade & ~grille.fenetre].max())
-
-
 def test_pas_de_temps_sans_diffusion_ni_pertes():
     assert physique.pas_de_temps_stable(0.0, 0.2, 0.0, 1000.0) == float("inf")
 
@@ -96,3 +73,46 @@ def test_deux_radiateurs_dans_la_meme_maille(grille):
 
     double = replace(grille, radiateurs=grille.radiateurs * 2)
     assert physique.puissance_radiateurs(double, 1000, True).sum() == 2000
+
+
+def test_flux_loi_de_newton():
+    assert physique.flux(np.array([5.0, 0.0]), np.array([20.0, 20.0]), -10.0).tolist() == [150.0, 0.0]
+
+
+def test_enveloppe_legere_vaut_somme_des_US(grille):
+    from simulateur_chauffage.enveloppe import construire_enveloppe
+    from simulateur_chauffage.simulation import Parametres
+
+    p = Parametres(inertie_murs=False, part_air_neuf=0.0)
+    e = construire_enveloppe(grille, p)
+    attendu = p.u_mur * grille.surface_mur.sum() + p.u_fenetre * grille.surface_fenetre.sum()
+    assert e.ua_total == pytest.approx(attendu)
+
+
+def test_murs_lourds_memes_pertes_en_regime_etabli(grille):
+    from simulateur_chauffage.enveloppe import construire_enveloppe
+    from simulateur_chauffage.simulation import Parametres
+
+    lourd = construire_enveloppe(grille, Parametres(inertie_murs=True))
+    leger = construire_enveloppe(grille, Parametres(inertie_murs=False))
+    assert lourd.ua_total == pytest.approx(leger.ua_total)
+
+
+def test_air_neuf_represente_la_part_demandee(grille):
+    from simulateur_chauffage.enveloppe import construire_enveloppe
+    from simulateur_chauffage.simulation import Parametres
+
+    e = construire_enveloppe(grille, Parametres(part_air_neuf=0.25))
+    assert e.g_air_neuf.sum() / e.ua_total == pytest.approx(0.25)
+
+
+def test_surfaces_de_facade(grille):
+    # Façade de 2 m x 2,5 m, fenêtre de 1 m x 1,4 m
+    assert grille.surface_fenetre.sum() == pytest.approx(1.4)
+    assert grille.surface_mur.sum() == pytest.approx(5.0 - 1.4)
+
+
+def test_u_beton_nu():
+    from simulateur_chauffage.parois import Construction, u_beton_nu
+
+    assert u_beton_nu(Construction()) == pytest.approx(1 / (0.13 + 0.2 / 1.75 + 0.04))

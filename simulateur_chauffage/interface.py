@@ -37,7 +37,7 @@ class InterfaceSimulateur:
     # Construction des commandes
 
     def _creer_reglages(self, parametres):
-        self.curseurs = widgets.creer_curseurs(self.figure, parametres, 0.17, 0.03, 0.20, 0.038)
+        self.curseurs = widgets.creer_curseurs(self.figure, parametres, 0.17, 0.02, 0.20, 0.033)
         for curseur in self.curseurs.values():
             curseur.on_changed(lambda _valeur: self.afficher_apercu())
         self.choix_profil = widgets.creer_choix(self.figure, (0.48, 0.10, 0.20, 0.20), "Profil Text", PROFILS)

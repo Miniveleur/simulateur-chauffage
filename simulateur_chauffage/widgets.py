@@ -22,11 +22,12 @@ REGLAGES = (
     ReglageCurseur("puissance_radiateur", "Puissance radiateur (W)", 0, 3000, 50),
     ReglageCurseur("consigne", "Consigne Tc (°C)", 15, 25, 0.5),
     ReglageCurseur("temperature_initiale", "T initiale pièce (°C)", 5, 25, 0.5),
-    ReglageCurseur("h", "h façade (W/m².K)", 0.2, 6, 0.1),
-    ReglageCurseur("surface_facade", "Surface façade S (m²)", 2, 30, 0.5),
+    ReglageCurseur("u_mur", "U mur façade (W/m².K)", 0.2, 4, 0.1),
+    ReglageCurseur("u_fenetre", "U fenêtre (W/m².K)", 0.8, 6, 0.1),
+    ReglageCurseur("part_air_neuf", "Part air neuf dans pertes", 0, 0.5, 0.05),
     ReglageCurseur("occupants", "Occupants (100 W chacun)", 0, 4, 1),
     ReglageCurseur("diffusivite", "Diffusivité air (m²/s)", 0.001, 0.05, 0.001),
-    ReglageCurseur("inertie", "Inertie (x capacité air)", 1, 20, 0.5),
+    ReglageCurseur("inertie", "Air et meubles (x air)", 1, 10, 0.5),
 )
 
 DUREES_H = {"24 h": 24, "48 h": 48, "72 h": 72, "7 jours": 168}

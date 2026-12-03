@@ -14,6 +14,11 @@ def capacite_totale(grille, parametres):
     return capacite_maille(grille, parametres.inertie) * grille.nb_mailles_air
 
 
+def sans_murs(**reglages):
+    """Paramètres sans inertie des parois, pour comparer à une solution exacte."""
+    return Parametres(inertie_murs=False, **reglages)
+
+
 def test_bilan_energie_ferme(grille):
     sim = Simulation(grille, Parametres(), PROFILS["Montagne 1800 m, temps clair"])
     sim.avancer(6 * 3600)
@@ -21,10 +26,10 @@ def test_bilan_energie_ferme(grille):
 
 
 def test_refroidissement_exponentiel(grille):
-    """Sans chauffage et avec un brassage fort, la pièce suit T = Text + (T0 - Text) exp(-hS t / C)."""
-    p = Parametres(puissance_radiateur=0, occupants=0, diffusivite=0.05, temperature_initiale=20, consigne=5)
+    """Sans chauffage, sans murs lourds et avec un brassage fort : T = Text + (T0 - Text) exp(-UA t / C)."""
+    p = sans_murs(puissance_radiateur=0, occupants=0, diffusivite=0.05, temperature_initiale=20, consigne=5)
     sim = Simulation(grille, p, profil_constant(0.0))
-    tau = capacite_totale(grille, p) / (p.h * p.surface_facade)
+    tau = capacite_totale(grille, p) / sim.enveloppe.ua_total
     duree = tau
     sim.avancer(duree)
     assert sim.temperature_moyenne == pytest.approx(20 * math.exp(-duree / tau), rel=0.02)
@@ -32,10 +37,10 @@ def test_refroidissement_exponentiel(grille):
 
 def test_temps_de_chauffe_proche_du_modele_global(grille):
     """Montée en température à pleine puissance : comparaison avec le modèle à une seule température."""
-    p = Parametres(puissance_radiateur=1500, occupants=0, diffusivite=0.05, temperature_initiale=10, consigne=20)
+    p = sans_murs(puissance_radiateur=1500, occupants=0, diffusivite=0.05, temperature_initiale=10, consigne=20)
     sim = Simulation(grille, p, profil_constant(0.0))
     sim.avancer(3 * 3600)
-    hs, c = p.h * p.surface_facade, capacite_totale(grille, p)
+    hs, c = sim.enveloppe.ua_total, capacite_totale(grille, p)
     t_inf = 0.0 + p.puissance_radiateur / hs
     attendu = -c / hs * math.log((t_inf - 20) / (t_inf - 10))
     assert sim.instant_consigne_atteinte == pytest.approx(attendu, rel=0.05)
@@ -51,8 +56,8 @@ def test_thermostat_tient_la_bande(grille):
 
 
 def test_equilibre_avec_occupants_seuls(grille):
-    """Régime établi sans chauffage : apports = pertes, donc 100 W = hS (Tfacade - Text)."""
-    p = Parametres(puissance_radiateur=0, occupants=1, temperature_initiale=5, consigne=0, inertie=1)
+    """Régime établi sans chauffage : apports = pertes, donc 100 W perdus."""
+    p = sans_murs(puissance_radiateur=0, occupants=1, temperature_initiale=5, consigne=0, inertie=1)
     sim = Simulation(grille, p, profil_constant(0.0))
     sim.avancer(24 * 3600)
     assert sim.historique.puissance_pertes[-1] == pytest.approx(100.0, rel=0.01)
@@ -89,7 +94,7 @@ def test_chambre_type_24h_rapide(chambre_type):
     sim = Simulation(construire_grille(chambre_type), Parametres(), PROFILS["Montagne 1800 m, temps clair"])
     sim.avancer(24 * 3600)
     kwh = sim.bilan.radiateurs / 3.6e6
-    assert 5 < kwh < 20
+    assert 15 < kwh < 60  # béton non isolé : environ 1,4 kW en moyenne
 
 
 def test_resultat_peu_sensible_au_maillage(chambre_type):
@@ -141,10 +146,51 @@ def test_resultat_independant_du_pas_de_temps(grille):
 
 
 def test_parametres_nuls(grille):
-    p = Parametres(h=0.0, diffusivite=0.0, puissance_radiateur=0.0, occupants=0)
+    p = Parametres(u_fenetre=0.0, part_air_neuf=0.0, diffusivite=0.0, puissance_radiateur=0.0, occupants=0)
     sim = Simulation(grille, p, profil_constant(-10.0))
     sim.avancer(600)
-    assert sim.temperature_moyenne == pytest.approx(p.temperature_initiale)
+    assert sim.temperature_moyenne < p.temperature_initiale
+    assert abs(ecart_bilan_pct(sim)) < 1e-8
+
+
+def test_u_mur_nul_refuse():
+    with pytest.raises(ValueError):
+        Parametres(u_mur=0.0)
+
+
+def test_mur_en_regime_etabli_au_depart(grille):
+    """Au départ, le mur de façade laisse passer exactement U S (Tint - Text)."""
+    p = Parametres(temperature_initiale=20.0)
+    sim = Simulation(grille, p, profil_constant(-10.0))
+    f = sim._flux(False)
+    assert f["vers_mur"].sum() == pytest.approx(f["mur_vers_ext"].sum())
+    assert f["mur_vers_ext"].sum() == pytest.approx(p.u_mur * grille.surface_mur.sum() * 30.0)
+
+
+def test_inertie_ralentit_le_refroidissement(grille):
+    resultats = []
+    for murs in (True, False):
+        p = Parametres(puissance_radiateur=0, occupants=0, temperature_initiale=20.0, inertie_murs=murs)
+        sim = Simulation(grille, p, profil_constant(-10.0))
+        sim.avancer(6 * 3600)
+        resultats.append(sim.temperature_moyenne)
+    assert resultats[0] > resultats[1] + 5
+
+
+def test_bilan_ferme_avec_murs_et_air_neuf(grille):
+    sim = Simulation(grille, Parametres(temperature_initiale=10.0), PROFILS["Vague de froid 2300 m"])
+    sim.avancer(12 * 3600)
+    assert abs(ecart_bilan_pct(sim)) < 1e-8
+    assert sim.historique.t_parois_interieures[-1] > 10.0
+
+
+def test_capacite_proche_de_la_classe_tres_lourde(chambre_type):
+    """Environ 370 kJ/K par m2 de plancher (NF EN ISO 13790, classe très lourde)."""
+    grille = construire_grille(chambre_type)
+    sim = Simulation(grille, Parametres(), profil_constant(0.0))
+    plancher = grille.nb_mailles_air * grille.pas ** 2
+    par_m2 = (sim.enveloppe.c_mur.sum() + sim.enveloppe.c_masse.sum()) / plancher
+    assert 260e3 < par_m2 < 450e3
 
 
 def test_duree_nulle_refusee(grille):

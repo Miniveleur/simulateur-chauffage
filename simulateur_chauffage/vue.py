@@ -4,7 +4,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Rectangle as Carre
 
-from .graphiques import COULEUR_CHAUFFAGE, COULEUR_CONSIGNE, COULEUR_EXTERIEUR, COULEUR_INTERIEUR, heures
+from .graphiques import (COULEUR_CHAUFFAGE, COULEUR_CONSIGNE, COULEUR_EXTERIEUR, COULEUR_INTERIEUR,
+                         COULEUR_PAROIS, heures)
 from .resultats import texte_atteinte
 from .unites import JOULES_PAR_KWH, en_heures
 
@@ -55,6 +56,7 @@ class Vue:
         self.axe_puiss = self.figure.add_axes((0.48, 0.40, 0.49, 0.17), sharex=self.axe_temp)
         self.ligne_tint, = self.axe_temp.plot([], [], color=COULEUR_INTERIEUR, label="T moyenne pièce")
         self.ligne_text, = self.axe_temp.plot([], [], color=COULEUR_EXTERIEUR, label="T extérieure")
+        self.ligne_parois, = self.axe_temp.plot([], [], color=COULEUR_PAROIS, linestyle=":", label="T plafond béton")
         self.ligne_tc = self.axe_temp.axhline(20, color=COULEUR_CONSIGNE, linestyle="--", label="Consigne Tc")
         self.ligne_p, = self.axe_puiss.step([], [], where="pre", color=COULEUR_CHAUFFAGE, label="Radiateurs")
         self.ligne_pertes, = self.axe_puiss.plot([], [], color=COULEUR_EXTERIEUR, label="Pertes façade")
@@ -96,13 +98,14 @@ class Vue:
             marque.set_facecolor(COULEUR_ALLUME if allume else COULEUR_ETEINT)
 
     def vider_courbes(self):
-        for ligne in (self.ligne_tint, self.ligne_text, self.ligne_p, self.ligne_pertes):
+        for ligne in (self.ligne_tint, self.ligne_text, self.ligne_parois, self.ligne_p, self.ligne_pertes):
             ligne.set_data([], [])
 
     def _tracer_historique(self, historique):
         t = heures(historique)
         self.ligne_tint.set_data(t, historique.t_moyenne)
         self.ligne_text.set_data(t, historique.t_ext)
+        self.ligne_parois.set_data(t, historique.t_parois_interieures)
         self.ligne_p.set_data(t, historique.puissance_radiateurs)
         self.ligne_pertes.set_data(t, historique.puissance_pertes)
 
@@ -124,8 +127,8 @@ def puissance_max_attendue(simulation, t_ext_min):
     p = simulation.parametres
     radiateurs = p.puissance_radiateur * len(simulation.grille.radiateurs)
     t_haute = max(p.temperature_initiale, p.consigne + p.hysteresis)
-    pertes = p.h * p.surface_facade * max(t_haute - t_ext_min, 0.0)
-    return max(radiateurs, pertes, 100.0)
+    pertes = simulation.enveloppe.ua_total * max(t_haute - t_ext_min, 0.0)
+    return max(radiateurs, 1.3 * pertes, 100.0)
 
 
 def segment_bord(cote, j, i, pas):

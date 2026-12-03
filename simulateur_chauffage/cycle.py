@@ -7,8 +7,8 @@ from .unites import SECONDES_PAR_HEURE
 
 
 def parametres_pour_piece(piece):
-    """Paramètres par défaut avec la surface de façade de la pièce."""
-    return Parametres(surface_facade=piece.surface_facade)
+    """Paramètres par défaut pour une pièce (aujourd'hui identiques pour toutes)."""
+    return Parametres()
 
 
 def verifier_duree(duree_h):

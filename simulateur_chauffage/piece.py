@@ -15,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .parois import Construction, construction_depuis_dict, verifier_construction
+
 COTES = ("nord", "sud", "est", "ouest")
 TOLERANCE = 1e-6
 
@@ -39,6 +41,7 @@ class Radiateur:
 class Fenetre:
     debut: float
     fin: float
+    hauteur: float = 1.4  # m
 
 
 @dataclass(frozen=True)
@@ -52,7 +55,7 @@ class Piece:
     fenetres: tuple
     radiateurs: tuple
     obstacles: tuple
-    poids_fenetre: float = 1.0
+    construction: Construction = Construction()
 
     @property
     def longueur_facade(self):
@@ -60,7 +63,7 @@ class Piece:
 
     @property
     def surface_facade(self):
-        """Surface du mur extérieur (m²), valeur par défaut de S."""
+        """Surface totale du mur extérieur, fenêtres comprises (m²)."""
         return self.longueur_facade * self.hauteur
 
 
@@ -74,7 +77,10 @@ class Grille:
     facade: np.ndarray
     fenetre: np.ndarray
     radiateurs: tuple
-    poids_fenetre: float
+    surface_mur: np.ndarray  # m2 de façade opaque par maille
+    surface_fenetre: np.ndarray  # m2 de vitrage par maille
+    surface_interieure: np.ndarray  # m2 de sol, plafond et murs mitoyens par maille
+    construction: Construction
 
     @property
     def forme(self):
@@ -102,13 +108,17 @@ def piece_depuis_dict(donnees):
         hauteur=float(donnees["hauteur"]),
         pas=float(donnees.get("pas", 0.2)),
         facade=donnees["facade"],
-        fenetres=tuple(Fenetre(float(f["debut"]), float(f["fin"])) for f in donnees.get("fenetres", [])),
+        fenetres=tuple(_lire_fenetre(f) for f in donnees.get("fenetres", [])),
         radiateurs=tuple(_lire_radiateur(r) for r in donnees.get("radiateurs", [])),
         obstacles=tuple(_lire_obstacle(o) for o in donnees.get("obstacles", [])),
-        poids_fenetre=float(donnees.get("poids_fenetre", 1.0)),
+        construction=construction_depuis_dict(donnees.get("construction", {})),
     )
     verifier_piece(piece)
     return piece
+
+
+def _lire_fenetre(donnees):
+    return Fenetre(float(donnees["debut"]), float(donnees["fin"]), float(donnees.get("hauteur", 1.4)))
 
 
 def _lire_radiateur(donnees):
@@ -128,6 +138,7 @@ def verifier_piece(piece):
     verifier_radiateurs(piece)
     verifier_fenetres(piece)
     verifier_obstacles(piece)
+    verifier_construction(piece.construction)
 
 
 def verifier_dimensions(piece):
@@ -135,8 +146,6 @@ def verifier_dimensions(piece):
         raise ValueError(f"Façade inconnue : {piece.facade!r} (choisir parmi {COTES})")
     if min(piece.largeur, piece.profondeur, piece.hauteur, piece.pas) <= 0:
         raise ValueError("Les dimensions et le pas doivent être positifs")
-    if piece.poids_fenetre <= 0:
-        raise ValueError("poids_fenetre doit être positif")
     for nom, longueur in (("largeur", piece.largeur), ("profondeur", piece.profondeur)):
         if not est_multiple(longueur, piece.pas):
             raise ValueError(f"La {nom} ({longueur} m) doit être un multiple du pas ({piece.pas} m)")
@@ -154,6 +163,8 @@ def verifier_fenetres(piece):
     for fenetre in piece.fenetres:
         if not 0 <= fenetre.debut < fenetre.fin <= piece.longueur_facade + TOLERANCE:
             raise ValueError(f"Fenêtre incohérente : début {fenetre.debut} m, fin {fenetre.fin} m")
+        if not 0 < fenetre.hauteur < piece.hauteur:
+            raise ValueError(f"Hauteur de fenêtre incohérente : {fenetre.hauteur} m")
 
 
 def verifier_obstacles(piece):
@@ -221,15 +232,42 @@ def abscisses_le_long_facade(piece):
     return centres_mailles(nombre, piece.pas)
 
 
-def masque_fenetres(piece):
-    """Mailles de façade situées devant une fenêtre."""
+def hauteur_vitree(piece):
+    """Hauteur de vitrage (m) devant chaque maille, 0 hors des fenêtres."""
     position = abscisses_le_long_facade(piece)
-    devant = np.zeros(position.shape, dtype=bool)
+    le_long = np.zeros(position.shape)
     for fenetre in piece.fenetres:
-        devant |= (position >= fenetre.debut) & (position <= fenetre.fin)
-    masque = np.zeros(forme_grille(piece), dtype=bool)
-    masque[masque_bord(masque.shape, piece.facade)] = devant
-    return masque
+        devant = (position >= fenetre.debut) & (position <= fenetre.fin)
+        le_long[devant] = fenetre.hauteur
+    carte = np.zeros(forme_grille(piece))
+    carte[masque_bord(carte.shape, piece.facade)] = le_long
+    return carte
+
+
+def surfaces_facade(piece, facade):
+    """(surface opaque, surface vitrée) en m2 pour chaque maille de façade."""
+    vitre = np.where(facade, hauteur_vitree(piece) * piece.pas, 0.0)
+    opaque = np.where(facade, piece.hauteur * piece.pas, 0.0) - vitre
+    return opaque, vitre
+
+
+def surface_parois_interieures_defaut(piece, air):
+    """Par défaut, seul le plafond (dalle béton nue) échange avec l'air.
+
+    Le sol est couvert de moquette et les murs intérieurs ont un doublage en
+    plâtre : leur béton est presque découplé de l'air. Avec la façade, on
+    obtient environ 350 kJ/K par m2 de plancher, proche de la classe « très
+    lourde » de la norme NF EN ISO 13790 (370 kJ/(m2.K)).
+    """
+    return air.sum() * piece.pas ** 2
+
+
+def surfaces_interieures(piece, air):
+    """Surface de parois intérieures attribuée à chaque maille d'air (répartition uniforme)."""
+    total = piece.construction.surface_parois_interieures
+    if total is None:
+        total = surface_parois_interieures_defaut(piece, air)
+    return np.where(air, total / air.sum(), 0.0)
 
 
 def indice_maille(piece, x, y):
@@ -286,6 +324,7 @@ def construire_grille(piece):
     facade = masque_bord(air.shape, piece.facade) & air
     if not facade.any():
         raise ValueError("Aucune maille d'air ne touche la façade")
-    return Grille(pas=piece.pas, hauteur=piece.hauteur, air=air, facade=facade,
-                  fenetre=masque_fenetres(piece) & air,
-                  radiateurs=mailles_radiateurs(piece, air), poids_fenetre=piece.poids_fenetre)
+    opaque, vitre = surfaces_facade(piece, facade)
+    return Grille(pas=piece.pas, hauteur=piece.hauteur, air=air, facade=facade, fenetre=vitre > 0,
+                  radiateurs=mailles_radiateurs(piece, air), surface_mur=opaque, surface_fenetre=vitre,
+                  surface_interieure=surfaces_interieures(piece, air), construction=piece.construction)

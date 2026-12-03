@@ -47,7 +47,7 @@ python -m simulateur_chauffage.cli --profil "Vague de froid 2300 m" --duree 48 -
 Chaque cycle crée un dossier `resultats/cycle_AAAAMMJJ_HHMMSS/` qui contient :
 
 - `resume.csv` : les indicateurs du cycle (temps pour atteindre Tc, énergie consommée en kWh, puissance moyenne, taux de fonctionnement, nombre de démarrages, énergie perdue par la façade, températures) et les paramètres utilisés ;
-- `series.csv` : l'évolution minute par minute (Text, température moyenne, min et max dans la pièce, part de la minute où le chauffage était en marche, puissances moyennes sur la minute, énergie cumulée). Comme ce sont des moyennes, la somme des puissances multipliées par la durée redonne exactement l'énergie du résumé ;
+- `series.csv` : l'évolution minute par minute (Text, température moyenne, min et max dans la pièce, température du mur de façade et du plafond, part de la minute où le chauffage était en marche, puissances moyennes sur la minute, énergie cumulée). Comme ce sont des moyennes, la somme des puissances multipliées par la durée redonne exactement l'énergie du résumé ;
 - `cycle.xlsx` : les mêmes données dans un classeur Excel, avec une feuille de courbes ;
 - `courbes.png` : les courbes en image.
 
@@ -57,34 +57,67 @@ Les CSV utilisent le point-virgule et la virgule décimale pour s'ouvrir directe
 
 ## Modèle physique
 
-La pièce est découpée en mailles carrées (20 cm par défaut). Chaque maille est une colonne d'air sur toute la hauteur de la pièce. Pour chaque maille, on écrit le bilan d'énergie :
+La pièce est découpée en mailles carrées (20 cm par défaut). Chaque maille est une colonne d'air sur toute la hauteur de la pièce. Autour de l'air, les murs et le plafond en béton sont représentés par un modèle RC (des résistances thermiques et des capacités, comme un circuit électrique).
 
 ```
-C dT/dt = C a / pas² × somme(T_voisine - T) + P_radiateur + P_occupants - P_pertes
+              fenêtres (U_fenêtre)
+   air  ─────────────────────────────────────  extérieur
+    │ │      renouvellement d'air (25 % des pertes)
+    │ └──── R_int ──[ mur de façade ]── R_ext ──  extérieur
+    └────── R_plafond ──[ plafond béton ]
 ```
 
-- `C` est la capacité thermique de la maille. Celle de l'air seul est multipliée par un facteur d'inertie, parce que les meubles, le sol et les murs intérieurs stockent aussi de la chaleur. Sans ce facteur, la pièce chaufferait et refroidirait beaucoup trop vite.
-- `a` est une diffusivité effective. La diffusion moléculaire de l'air (2 × 10⁻⁵ m²/s) est bien trop lente pour représenter une vraie pièce, où la chaleur est surtout transportée par les mouvements d'air. On prend donc une valeur plus grande (0,01 m²/s par défaut), à ajuster.
-- Les pertes ne passent que par la façade, avec la loi de Newton : `P_pertes = h S (T - Text)`. Les autres murs ne laissent pas passer de chaleur, car les pièces voisines sont à une température proche. Le total `h S` est réparti sur les mailles collées à la façade, avec un poids plus fort devant les fenêtres (`poids_fenetre` dans le fichier de la pièce, 4 par défaut, car une fenêtre perd environ 4 fois plus qu'un mur isolé). Les pertes totales restent égales à `h S (T - Text)`, mais l'air froid se forme surtout devant la fenêtre. Par défaut, S vaut la surface du mur de façade lue dans le fichier de la pièce.
+Pour chaque maille d'air :
+
+```
+C dT/dt = C a / pas² × somme(T_voisine - T) + P_radiateur + P_occupants
+          - P_fenêtre - P_air_neuf - P_vers_mur - P_vers_plafond
+```
+
+- `C` est la capacité de l'air, multipliée par un petit facteur (2 par défaut) pour tenir compte des meubles.
+- `a` est une diffusivité effective. La diffusion moléculaire de l'air (2 × 10⁻⁵ m²/s) est bien trop lente pour une vraie pièce, où la chaleur est surtout transportée par les mouvements d'air. On prend 0,01 m²/s, à ajuster.
+- Mur de façade : chaque maille de façade a un nœud « mur » au milieu du béton, avec la capacité de 20 cm de béton. Il est relié à l'air par `R_int` (résistance de surface plus demi-épaisseur de béton) et à l'extérieur par `R_ext`, de façon que la résistance totale vaille `1 / U_mur`. Si on baisse `U_mur` (rénovation), la différence est mise côté extérieur, comme une isolation par l'extérieur.
+- Fenêtres : pas de masse, flux direct `U_fenêtre × S_fenêtre × (T - Text)`.
+- Renouvellement d'air : flux `g × (T - Text)` réparti sur toute la pièce. `g` est choisi pour que l'air neuf représente 25 % des pertes en régime établi (réglable). Avec les valeurs par défaut, cela fait environ 0,8 volume de pièce par heure, l'ordre de grandeur d'une ventilation naturelle par conduit shunt.
+- Plafond : dalle de béton de 18 cm, dont on garde la moitié, car on suppose que la chambre du dessus vit la même chose que la nôtre. Elle stocke la chaleur sans la perdre. Le sol (moquette) et les murs intérieurs (doublage en plâtre) sont considérés comme presque découplés de l'air.
+- Les autres murs ne laissent pas passer de chaleur, car les pièces voisines sont à une température proche.
 - Les occupants apportent 100 W chacun, répartis sur toute la pièce. Le soleil n'est pas pris en compte.
-- Le thermostat allume tous les radiateurs quand la température moyenne passe sous Tc - 0,5 °C et les éteint au-dessus de Tc + 0,5 °C.
+- Le thermostat allume tous les radiateurs quand la température moyenne de l'air passe sous Tc - 0,5 °C et les éteint au-dessus de Tc + 0,5 °C.
 
-Le calcul avance par petits pas de temps (schéma explicite). Le pas est choisi automatiquement pour que le calcul reste stable. À chaque cycle, le programme vérifie que l'énergie stockée dans la pièce est bien égale aux apports moins les pertes (colonne `ecart_bilan_energie_pct` du résumé, qui doit rester proche de 0).
+En régime établi, les pertes valent toujours `(U_mur S_mur + U_fenêtre S_fenêtre) / 0,75 × (T - Text)`, c'est-à-dire la loi de Newton `h S (T - Text)` du cahier des charges. Les murs en béton changent seulement la vitesse à laquelle la pièce se refroidit et se réchauffe.
 
-### Valeurs par défaut
+Le calcul avance par petits pas de temps (schéma explicite), choisis automatiquement pour rester stable. À chaque cycle, le programme vérifie que l'énergie stockée dans l'air et le béton est bien égale aux apports moins les pertes (colonne `ecart_bilan_energie_pct` du résumé, qui doit rester proche de 0).
 
-| Paramètre | Valeur | Remarque |
+Pour comparer, l'option `--inertie_murs non` retire la masse des murs : la pièce redevient un simple volume d'air.
+
+### Valeurs par défaut et sources
+
+Les valeurs décrivent une chambre dans un immeuble de station de ski construit dans les années 1970, comme ceux de La Plagne : béton banché non isolé et convecteurs électriques. Nous n'avons pas trouvé de données publiées sur la composition exacte des murs des immeubles de La Plagne. Nous avons donc pris la fiche type des copropriétés de stations de sports d'hiver de l'Agence Qualité Construction.
+
+| Paramètre | Valeur | Source ou justification |
 |---|---|---|
-| Puissance d'un radiateur | 1000 W | |
+| Puissance d'un radiateur | 2000 W | les pertes de la chambre atteignent environ 1,5 kW par grand froid |
 | Consigne Tc | 20 °C | |
-| Température initiale | 16 °C | |
-| h | 2 W/(m².K) | coefficient global de la façade (mur isolé et fenêtre) |
-| S | 10 m² | façade de 4 m sur 2,5 m |
+| Température initiale (air et béton) | 16 °C | |
+| Mur de façade | béton 20 cm non isolé | fiche ProRénov LC-14-b, station de sport d'hiver 1969-1989 |
+| U mur | 3,5 W/(m².K) | béton nu 20 cm : 1 / (0,13 + 0,20 / 1,75 + 0,04) |
+| U fenêtre | 3,3 W/(m².K) | double vitrage 4/12/4 ancien en menuiserie alu ou bois (fiche LC-14-b) |
+| Fenêtre | 1,6 m × 1,4 m | |
+| Béton | 2300 kg/m³, 1000 J/(kg.K), 1,75 W/(m.K) | valeurs usuelles du béton plein (règles Th-U, NF EN ISO 10456) |
+| Résistances de surface | 0,13 m².K/W dedans, 0,04 dehors | règles Th-U |
+| Plafond | dalle béton 18 cm, demi-épaisseur | |
+| Inertie totale | environ 7 MJ/K, soit 350 kJ/K par m² de plancher | proche de la classe « très lourde » de NF EN ISO 13790 (370 kJ/(m².K)) |
+| Part de l'air neuf dans les pertes | 25 % | choix du groupe |
 | Occupants | 1 | |
-| Diffusivité effective | 0,01 m²/s | |
-| Inertie | 5 | capacité réelle divisée par celle de l'air seul |
+| Diffusivité effective | 0,01 m²/s | à ajuster |
+| Air et meubles | 2 × la capacité de l'air | |
 
-Ces valeurs sont arbitraires mais réalistes. Elles sont à ajuster avec les vraies données.
+Sources :
+- [Fiche typologie LC-14-b, logement collectif en station de sport d'hiver (AQC, ProRénov, 2021)](https://proreno.fr/storage/media/shares/pdf/00126/FicheTypologie-LC14b.pdf) : béton 20 cm non isolé, double vitrage 4/12/4, ventilation par conduit shunt, convecteurs électriques, 266 kWh/m² par an.
+- [Notice Mérimée de la station de La Plagne](https://pop.culture.gouv.fr/notice/merimee/ACR0000164) : construction de 1961 à 1974 (Plagne Centre, Aime 2000, Bellecôte).
+- [Atelier rénovation des copropriétés de Tignes (DREAL Auvergne-Rhône-Alpes, 2025)](https://www.auvergne-rhone-alpes.developpement-durable.gouv.fr/IMG/pdf/20251204-pre-l2c_tignes.pdf) : la moitié des lits des stations ont été construits avant 1975, 28 % des logements des stations sont classés F ou G.
+
+Ordre de grandeur obtenu : sur 24 h de temps clair à 1800 m, en partant de 16 °C, la chambre consomme environ 34 kWh, soit 1,4 kW en moyenne. Sans la masse des murs, on obtient 28 kWh : l'écart vient de l'énergie qu'il faut mettre dans le béton pour le réchauffer.
 
 ### Profils de température extérieure
 
@@ -105,7 +138,8 @@ La pièce est décrite dans un fichier TOML, sans toucher au code. Il suffit de 
 
 - les dimensions et le pas du maillage ;
 - le côté de la façade (`nord`, `sud`, `est` ou `ouest`) ;
-- les fenêtres (début et fin le long de la façade) et `poids_fenetre` ;
+- les fenêtres (début et fin le long de la façade, hauteur vitrée) ;
+- la table `[construction]` (épaisseurs et propriétés du béton, surface de parois intérieures qui échange avec l'air) ;
 - les radiateurs (position x, y), autant qu'on veut ;
 - les obstacles, c'est-à-dire les zones sans air (salle de bain, placard, mur intérieur). Plusieurs rectangles permettent de faire une pièce en L ou plusieurs pièces.
 
@@ -118,7 +152,8 @@ Repère : x va de l'ouest vers l'est, y va du sud vers le nord, en mètres, avec
 | Fichier | Rôle |
 |---|---|
 | `piece.py` | lecture du fichier TOML et construction du maillage |
-| `physique.py` | équations sur le maillage (diffusion, pertes, sources, pas de temps stable) |
+| `physique.py` | équations sur le maillage (diffusion, flux, sources, pas de temps stable) |
+| `parois.py`, `enveloppe.py` | béton, fenêtres et air neuf : résistances et capacités du modèle RC |
 | `regulation.py` | thermostat tout ou rien |
 | `profils.py` | profils de température extérieure |
 | `simulation.py` | boucle de calcul, bilan d'énergie, enregistrement des séries |
@@ -137,7 +172,9 @@ python -m pytest
 
 Les tests vérifient entre autres :
 
-- la conservation de l'énergie par la diffusion et le bilan global à chaque cycle ;
+- la conservation de l'énergie par la diffusion et le bilan global à chaque cycle, murs et air neuf compris ;
+- les pertes en régime établi, identiques avec ou sans masse des murs, et la part de 25 % pour l'air neuf ;
+- le ralentissement du refroidissement par le béton, et l'inertie proche de la classe « très lourde » ;
 - la stabilité du schéma (stable avec le pas choisi, instable 10 % au-dessus de la limite théorique) ;
 - le refroidissement et la montée en température comparés à la solution exacte du modèle à une seule température ;
 - l'équilibre avec les seuls occupants (100 W apportés, 100 W perdus) ;
@@ -151,4 +188,6 @@ Les tests vérifient entre autres :
 - Pas de soleil, pas d'échanges avec les chambres voisines.
 - Les radiateurs sont ponctuels (une maille chacun) et tous commandés ensemble.
 - Le chauffage de l'air par un radiateur est simplifié : pas de panache d'air chaud ni de stratification en hauteur.
-- La diffusivité effective et l'inertie sont des paramètres de réglage, à caler sur des mesures quand on en aura.
+- La diffusivité effective et la surface de béton qui échange avec l'air sont des paramètres de réglage, à caler sur des mesures quand on en aura.
+- Le thermostat regarde la température de l'air. Après une longue coupure, l'air remonte vite alors que le béton reste froid : la température ressentie est alors plus basse que celle de l'air.
+- Le plafond suppose que la chambre du dessus suit le même chauffage. Si elle reste chauffée, notre chambre se refroidit moins vite que ce que donne le simulateur.

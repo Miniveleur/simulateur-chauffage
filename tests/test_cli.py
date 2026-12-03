@@ -9,9 +9,9 @@ def test_cli_exporte_un_cycle(tmp_path, capsys):
     assert len(list(tmp_path.glob("cycle_*"))) == 1
 
 
-def test_cli_surface_tiree_de_la_piece(chambre_type):
-    arguments = cli.creer_analyseur().parse_args([])
-    assert cli.parametres_depuis_arguments(arguments, chambre_type).surface_facade == pytest.approx(10.0)
+def test_cli_booleen(chambre_type):
+    arguments = cli.creer_analyseur().parse_args(["--inertie_murs", "non"])
+    assert cli.parametres_depuis_arguments(arguments, chambre_type).inertie_murs is False
 
 
 def test_cli_refuse_duree_nulle():

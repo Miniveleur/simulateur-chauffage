@@ -1,20 +1,15 @@
 """Équations thermiques sur le maillage (schéma explicite en volumes finis).
 
 Chaque maille est une colonne d'air de section pas x pas et de hauteur h_piece.
-Bilan sur une maille de capacité C (J/K) :
+Bilan sur une maille d'air de capacité C (J/K) :
 
-    C dT/dt = C a / pas^2 * somme(T_voisin - T) + P_radiateur + P_occupants - P_pertes
+    C dT/dt = C a / pas^2 * somme(T_voisin - T) + P_radiateur + P_occupants - P_echanges
 
-avec a la diffusivité effective de l'air (brassage par convection compris)
-et P_pertes = g (T - Text) sur les mailles de façade. La conductance totale
-vaut toujours h S. Elle est répartie sur les mailles de façade avec un poids 1
-pour le mur et ``poids_fenetre`` devant une fenêtre (une fenêtre laisse passer
-plus de chaleur qu'un mur isolé). Si un obstacle masque une partie de la
-façade, h S est réparti sur les mailles d'air restantes.
-Les murs autres que la façade sont adiabatiques (flux nul).
-
-``a`` est la diffusivité du milieu équivalent (air brassé, meubles compris),
-pas celle de l'air immobile.
+avec a la diffusivité effective du milieu équivalent (air brassé par
+convection, meubles compris), pas celle de l'air immobile. P_echanges
+regroupe les flux vers les murs, les fenêtres et l'air neuf (voir enveloppe.py).
+Les bords du domaine sont sans flux : les échanges avec les parois passent
+uniquement par les conductances de enveloppe.py.
 """
 
 import numpy as np
@@ -26,26 +21,13 @@ MARGE_STABILITE = 0.9
 
 
 def capacite_maille(grille, inertie):
-    """Capacité thermique d'une maille (J/K).
+    """Capacité thermique d'une maille d'air (J/K).
 
     ``inertie`` multiplie la capacité de l'air seul pour tenir compte des
-    meubles, du sol et des murs intérieurs qui stockent aussi la chaleur.
+    meubles. Les murs et les planchers ont leurs propres nœuds (enveloppe.py).
     """
     volume = grille.pas ** 2 * grille.hauteur
     return inertie * MASSE_VOLUMIQUE_AIR * CAPACITE_MASSIQUE_AIR * volume
-
-
-def poids_facade(grille):
-    """Poids de chaque maille dans la répartition des pertes (0 hors façade)."""
-    poids = np.where(grille.facade, 1.0, 0.0)
-    poids[grille.fenetre] = grille.poids_fenetre
-    return poids
-
-
-def conductance_facade(grille, h, surface):
-    """Conductance (W/K) de chaque maille vers l'extérieur ; la somme vaut h S."""
-    poids = poids_facade(grille)
-    return h * surface * poids / poids.sum()
 
 
 def liaisons_voisins(air):
@@ -83,13 +65,27 @@ def nombre_voisins_max(liaisons):
 
 
 def pas_de_temps_stable(diffusivite, pas, conductance_max, capacite, nb_voisins=4):
-    """Plus grand pas de temps (s) qui garde le schéma explicite stable.
+    """Plus grand pas de temps (s) qui garde le schéma explicite stable pour l'air.
 
-    Condition : dt * (nb_voisins a / pas^2 + g / C) <= 1, avec une marge.
-    Renvoie l'infini si rien ne limite le pas (pas de diffusion ni de pertes).
+    Condition : dt * (nb_voisins a / pas^2 + g / C) <= 1, avec une marge,
+    g étant la somme des conductances qui partent d'une maille.
+    Renvoie l'infini si rien ne limite le pas (pas de diffusion ni d'échange).
     """
     taux = nb_voisins * diffusivite / pas ** 2 + conductance_max / capacite
     return MARGE_STABILITE / taux if taux > 0 else float("inf")
+
+
+def pas_de_temps_stable_noeuds(conductance_totale, capacite):
+    """Plus grand pas de temps stable pour des nœuds sans diffusion (murs, planchers)."""
+    actifs = conductance_totale > 0
+    if not actifs.any():
+        return float("inf")
+    return MARGE_STABILITE * float((capacite[actifs] / conductance_totale[actifs]).min())
+
+
+def flux(conductance, t_depart, t_arrivee):
+    """Flux de chaleur (W) d'un nœud vers un autre, conductance en W/K."""
+    return conductance * (t_depart - t_arrivee)
 
 
 def puissance_radiateurs(grille, puissance_unitaire, allume):
@@ -107,11 +103,6 @@ def puissance_occupants(grille, nb_occupants):
     return np.where(grille.air, total / grille.nb_mailles_air, 0.0)
 
 
-def puissance_pertes(temperature, conductance, t_ext):
-    """Pertes vers l'extérieur par la façade (W par maille), loi de Newton."""
-    return conductance * (temperature - t_ext)
-
-
 def avancer_temperature(temperature, liaisons, dt, coef_diffusion, sources, capacite):
     """Un pas explicite : renvoie la nouvelle carte de température.
 
@@ -126,6 +117,9 @@ def temperature_moyenne(temperature, air):
     return float(temperature[air].mean())
 
 
-def energie_stockee(temperature, air, capacite, reference):
-    """Énergie (J) stockée dans l'air par rapport à une température de référence."""
-    return float(capacite * (temperature[air] - reference).sum())
+def energie_stockee(temperature, capacite, reference):
+    """Énergie (J) stockée par rapport à une température de référence.
+
+    ``capacite`` est un tableau de même forme (0 là où il n'y a pas de nœud).
+    """
+    return float((capacite * (temperature - reference)).sum())

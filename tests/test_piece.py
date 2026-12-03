@@ -72,7 +72,8 @@ def test_surface_facade_par_defaut(piece):
     ({"fenetres": [{"debut": 1.5, "fin": 0.5}]}, "Fenêtre"),
     ({"fenetres": [{"debut": 1.5, "fin": 9.0}]}, "Fenêtre"),
     ({"obstacles": [{"x": 0, "y": 1, "largeur": 0.1, "profondeur": 1}]}, "plus fin"),
-    ({"poids_fenetre": 0}, "poids_fenetre"),
+    ({"fenetres": [{"debut": 0.5, "fin": 1.5, "hauteur": 3.0}]}, "Hauteur de fenêtre"),
+    ({"construction": {"conductivite": 0}}, "construction"),
 ])
 def test_descriptions_incoherentes_refusees(modif, message):
     with pytest.raises(ValueError, match=message):

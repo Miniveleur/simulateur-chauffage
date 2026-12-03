@@ -14,14 +14,10 @@ facade = "nord"
 
 # Fenêtres sur la façade : position du début et de la fin le long du mur,
 # mesurée depuis l'ouest (façade nord ou sud) ou depuis le sud (façade est ou ouest).
-# Les pertes totales valent toujours h x S. Elles sont réparties le long de la
-# façade avec un poids 1 pour le mur et poids_fenetre devant une fenêtre
-# (ordre de grandeur : fenêtre double vitrage 1,4 W/m2.K, mur isolé 0,35 W/m2.K).
-poids_fenetre = 4.0
-
 [[fenetres]]
 debut = 1.2
 fin = 2.8
+hauteur = 1.4
 
 # Radiateurs électriques ponctuels, position (x, y) de leur centre.
 [[radiateurs]]
@@ -38,3 +34,13 @@ x = 0.0
 y = 0.0
 largeur = 1.6
 profondeur = 1.8
+
+# Matériaux : immeuble de station de ski des années 1970 (béton non isolé,
+# convecteurs électriques). Voir le README pour les sources.
+[construction]
+epaisseur_facade = 0.20             # m, béton banché
+epaisseur_parois_interieures = 0.18 # m, dalle du plafond
+masse_volumique = 2300.0            # kg/m3
+capacite_massique = 1000.0          # J/(kg.K)
+conductivite = 1.75                 # W/(m.K)
+# surface_parois_interieures = 17.1 # m2 ; par défaut, la surface du plafond
