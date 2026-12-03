@@ -10,6 +10,7 @@ COULEUR_EXTERIEUR = "#2B6CB0"
 COULEUR_CONSIGNE = "#FF9900"
 COULEUR_CHAUFFAGE = "#C0392B"
 COULEUR_PAROIS = "#6D4C41"
+COULEUR_RESSENTIE = "#2E7D32"
 
 
 def heures(historique):
@@ -22,6 +23,7 @@ def tracer_temperatures(axe, historique, consigne, hysteresis):
     axe.fill_between(t, historique.t_min, historique.t_max, color=COULEUR_INTERIEUR, alpha=0.15,
                      label="Écart min/max dans la pièce")
     axe.plot(t, historique.t_moyenne, color=COULEUR_INTERIEUR, label="T moyenne pièce")
+    axe.plot(t, historique.t_ressentie, color=COULEUR_RESSENTIE, label="T ressentie (air et parois)")
     axe.plot(t, historique.t_parois_interieures, color=COULEUR_PAROIS, linestyle=":", label="T plafond béton")
     axe.plot(t, historique.t_ext, color=COULEUR_EXTERIEUR, label="T extérieure")
     axe.axhline(consigne, color=COULEUR_CONSIGNE, linestyle="--", label="Consigne Tc")

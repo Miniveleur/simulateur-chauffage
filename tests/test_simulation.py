@@ -16,7 +16,7 @@ def capacite_totale(grille, parametres):
 
 def sans_murs(**reglages):
     """Paramètres sans inertie des parois, pour comparer à une solution exacte."""
-    return Parametres(inertie_murs=False, **reglages)
+    return Parametres(inertie_murs=False, regulation_ressentie=False, **reglages)
 
 
 def test_bilan_energie_ferme(grille):
@@ -50,7 +50,7 @@ def test_thermostat_tient_la_bande(grille):
     p = Parametres()
     sim = Simulation(grille, p, profil_constant(-10.0))
     sim.avancer(8 * 3600)
-    apres = np.array(sim.historique.t_moyenne)[np.array(sim.historique.temps) > sim.instant_consigne_atteinte]
+    apres = np.array(sim.historique.t_ressentie)[np.array(sim.historique.temps) > sim.instant_consigne_atteinte]
     assert apres.min() > p.consigne - p.hysteresis - 0.05
     assert apres.max() < p.consigne + p.hysteresis + 0.05
 

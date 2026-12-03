@@ -88,6 +88,24 @@ En régime établi, les pertes valent toujours `(U_mur S_mur + U_fenêtre S_fen�
 
 Le calcul avance par petits pas de temps (schéma explicite), choisis automatiquement pour rester stable. À chaque cycle, le programme vérifie que l'énergie stockée dans l'air et le béton est bien égale aux apports moins les pertes (colonne `ecart_bilan_energie_pct` du résumé, qui doit rester proche de 0).
 
+### Température ressentie
+
+Le confort se juge sur la température ressentie (température opérative), moyenne de la température de l'air et de celle des parois :
+
+```
+T_ressentie = (T_air + T_parois) / 2
+```
+
+`T_parois` est la moyenne des températures de surface de toutes les parois, pondérée par leur surface. La surface d'une paroi est plus froide que l'air d'autant plus qu'elle laisse passer de chaleur (`T_surface = T_air - flux par m² × 0,13`). Le sol et les murs intérieurs sont pris à la température de l'air.
+
+Par défaut, le thermostat régule sur cette température ressentie (`regulation_ressentie`). Avec des murs froids, l'air est donc chauffé au-dessus de 20 °C pour que l'on ressente 20 °C.
+
+### Scénarios d'occupation et heure de relance
+
+Un scénario (`scenario.py`) est une suite de périodes : heure de début, nombre d'occupants, consigne. Exemple d'une journée de ski : 20 °C la nuit, hors-gel (7 °C) à partir de 9 h, relance à une heure donnée, retour des skieurs à 17 h.
+
+`relance.py` cherche l'heure de relance la plus tardive qui donne la température ressentie voulue à l'arrivée. Elle procède par dichotomie : chaque essai coupe en deux l'intervalle possible, donc une dizaine de simulations suffit pour une précision de 5 min sur une fenêtre de 24 h.
+
 Pour comparer, l'option `--inertie_murs non` retire la masse des murs : la pièce redevient un simple volume d'air.
 
 ### Valeurs par défaut et sources
@@ -158,6 +176,8 @@ Repère : x va de l'ouest vers l'est, y va du sud vers le nord, en mètres, avec
 | `profils.py` | profils de température extérieure |
 | `simulation.py` | boucle de calcul, bilan d'énergie, enregistrement des séries |
 | `cycle.py` | déroulement d'un cycle complet |
+| `confort.py` | température ressentie (air et parois) |
+| `scenario.py`, `relance.py` | scénarios d'occupation, recherche de l'heure de relance |
 | `resultats.py` | indicateurs de fin de cycle |
 | `export.py`, `graphiques.py` | fichiers CSV, Excel et PNG |
 | `widgets.py`, `vue.py`, `interface.py` | fenêtre matplotlib (commandes, affichage, déroulement) |
@@ -189,5 +209,4 @@ Les tests vérifient entre autres :
 - Les radiateurs sont ponctuels (une maille chacun) et tous commandés ensemble.
 - Le chauffage de l'air par un radiateur est simplifié : pas de panache d'air chaud ni de stratification en hauteur.
 - La diffusivité effective et la surface de béton qui échange avec l'air sont des paramètres de réglage, à caler sur des mesures quand on en aura.
-- Le thermostat regarde la température de l'air. Après une longue coupure, l'air remonte vite alors que le béton reste froid : la température ressentie est alors plus basse que celle de l'air.
 - Le plafond suppose que la chambre du dessus suit le même chauffage. Si elle reste chauffée, notre chambre se refroidit moins vite que ce que donne le simulateur.

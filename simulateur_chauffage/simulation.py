@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from . import physique
+from .confort import poids_parois, temperature_ressentie
 from .enveloppe import construire_enveloppe
 from .regulation import ThermostatTOR
 
@@ -29,6 +30,7 @@ class Parametres:
     diffusivite: float = 0.01  # m2/s, diffusivité effective du milieu équivalent
     inertie: float = 2.0  # capacité de l'air et des meubles / capacité de l'air seul
     inertie_murs: bool = True  # False : murs sans masse (pour comparer)
+    regulation_ressentie: bool = True  # thermostat sur la température ressentie (air et parois)
 
     def __post_init__(self):
         if self.u_mur <= 0:
@@ -60,6 +62,7 @@ class Historique:
     temps: list = field(default_factory=list)
     t_ext: list = field(default_factory=list)
     t_moyenne: list = field(default_factory=list)
+    t_ressentie: list = field(default_factory=list)
     t_min: list = field(default_factory=list)
     t_max: list = field(default_factory=list)
     t_mur_facade: list = field(default_factory=list)
@@ -97,10 +100,15 @@ def temperature_mur_etablie(enveloppe, t_interieure, t_ext):
 
 
 class Simulation:
-    def __init__(self, grille, parametres, profil):
+    def __init__(self, grille, parametres, profil, scenario=None):
+        """``scenario`` (facultatif) fait varier la consigne et les occupants dans le temps.
+
+        Sans scénario, la consigne et le nombre d'occupants des paramètres restent fixes.
+        """
         self.grille = grille
         self.parametres = parametres
         self.profil = profil
+        self.scenario = scenario
         self.temps = 0.0
         self.bilan = Bilan()
         self.historique = Historique()
@@ -108,6 +116,7 @@ class Simulation:
         self._preparer_constantes()
         self._initialiser_temperatures()
         self.thermostat = ThermostatTOR(parametres.consigne, parametres.hysteresis)
+        self._appliquer_scenario()
         self._demarrer()
 
     def _preparer_constantes(self):
@@ -115,9 +124,12 @@ class Simulation:
         self.capacite = physique.capacite_maille(g, p.inertie)
         self.capacite_air = np.where(g.air, self.capacite, 0.0)
         self.enveloppe = construire_enveloppe(g, p)
+        self.poids_parois = poids_parois(g, self.enveloppe, p)
+        self._poids_air = np.where(g.air, 1.0 / g.nb_mailles_air, 0.0)
         self.liaisons = physique.liaisons_voisins(g.air)
         self.coef_diffusion = p.diffusivite / g.pas ** 2
-        self.apport_occupants = physique.puissance_occupants(g, p.occupants)
+        self.apport_par_occupant = physique.puissance_occupants(g, 1)
+        self.apport_occupants = self.apport_par_occupant * p.occupants
         self.dt = self._calculer_pas_de_temps()
 
     def _calculer_pas_de_temps(self):
@@ -140,7 +152,7 @@ class Simulation:
     def _demarrer(self):
         """État initial : thermostat, consigne déjà atteinte ou non, premier point."""
         self._energie_initiale = self._energie_absolue()
-        self.thermostat.initialiser(self.temperature_moyenne)
+        self.thermostat.initialiser(self.temperature_regulee)
         self._verifier_consigne()
         self._dernier_enregistrement = (0.0, Bilan())
         self._enregistrer_point(self._puissances_instantanees())
@@ -149,7 +161,19 @@ class Simulation:
 
     @property
     def temperature_moyenne(self):
-        return physique.temperature_moyenne(self.temperature, self.grille.air)
+        """Moyenne de l'air (toutes les mailles ont le même volume)."""
+        return float((self._poids_air * self.temperature).sum())
+
+    @property
+    def temperature_ressentie(self):
+        return temperature_ressentie(self)
+
+    @property
+    def temperature_regulee(self):
+        """Température suivie par le thermostat et comparée à Tc."""
+        if self.parametres.regulation_ressentie:
+            return self.temperature_ressentie
+        return self.temperature_moyenne
 
     @property
     def t_ext(self):
@@ -176,7 +200,8 @@ class Simulation:
 
     def pas(self, dt):
         """Un pas de temps : thermostat, flux, nouvelles températures, enregistrement."""
-        allume = self.thermostat.mettre_a_jour(self.temperature_moyenne)
+        self._appliquer_scenario()
+        allume = self.thermostat.mettre_a_jour(self.temperature_regulee)
         f = self._flux(allume)
         self._cumuler_bilan(f["radiateurs"].sum(), f["pertes"].sum(), dt, allume)
         self._avancer_air(f, dt)
@@ -184,6 +209,14 @@ class Simulation:
         self.temps += dt
         self._verifier_consigne()
         self._enregistrer_si_besoin()
+
+    def _appliquer_scenario(self):
+        """Met à jour la consigne et les occupants selon le scénario, s'il y en a un."""
+        if self.scenario is None:
+            return
+        periode = self.scenario.periode(self.temps)
+        self.thermostat.consigne = periode.consigne
+        self.apport_occupants = self.apport_par_occupant * periode.occupants
 
     def _flux(self, allume):
         """Cartes de flux (W par maille) à l'instant courant."""
@@ -217,7 +250,7 @@ class Simulation:
         self.bilan.duree_chauffe += dt if allume else 0.0
 
     def _verifier_consigne(self):
-        atteinte = self.temperature_moyenne >= self.parametres.consigne
+        atteinte = self.temperature_regulee >= self.thermostat.consigne
         if self.instant_consigne_atteinte is None and atteinte:
             self.instant_consigne_atteinte = self.temps
 
@@ -253,6 +286,7 @@ class Simulation:
         h.temps.append(self.temps)
         h.t_ext.append(self.t_ext)
         h.t_moyenne.append(self.temperature_moyenne)
+        h.t_ressentie.append(self.temperature_ressentie)
         h.t_min.append(float(self.temperature[air].min()))
         h.t_max.append(float(self.temperature[air].max()))
         h.t_mur_facade.append(moyenne_ponderee(self.t_mur, self.enveloppe.c_mur, self.t_ext))

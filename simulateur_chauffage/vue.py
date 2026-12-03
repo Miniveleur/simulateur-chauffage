@@ -5,7 +5,7 @@ import numpy as np
 from matplotlib.patches import Rectangle as Carre
 
 from .graphiques import (COULEUR_CHAUFFAGE, COULEUR_CONSIGNE, COULEUR_EXTERIEUR, COULEUR_INTERIEUR,
-                         COULEUR_PAROIS, heures)
+                         COULEUR_PAROIS, COULEUR_RESSENTIE, heures)
 from .resultats import texte_atteinte
 from .unites import JOULES_PAR_KWH, en_heures
 
@@ -56,6 +56,7 @@ class Vue:
         self.axe_puiss = self.figure.add_axes((0.48, 0.40, 0.49, 0.17), sharex=self.axe_temp)
         self.ligne_tint, = self.axe_temp.plot([], [], color=COULEUR_INTERIEUR, label="T moyenne pièce")
         self.ligne_text, = self.axe_temp.plot([], [], color=COULEUR_EXTERIEUR, label="T extérieure")
+        self.ligne_ressentie, = self.axe_temp.plot([], [], color=COULEUR_RESSENTIE, label="T ressentie")
         self.ligne_parois, = self.axe_temp.plot([], [], color=COULEUR_PAROIS, linestyle=":", label="T plafond béton")
         self.ligne_tc = self.axe_temp.axhline(20, color=COULEUR_CONSIGNE, linestyle="--", label="Consigne Tc")
         self.ligne_p, = self.axe_puiss.step([], [], where="pre", color=COULEUR_CHAUFFAGE, label="Radiateurs")
@@ -98,7 +99,7 @@ class Vue:
             marque.set_facecolor(COULEUR_ALLUME if allume else COULEUR_ETEINT)
 
     def vider_courbes(self):
-        for ligne in (self.ligne_tint, self.ligne_text, self.ligne_parois, self.ligne_p, self.ligne_pertes):
+        for ligne in (self.ligne_tint, self.ligne_text, self.ligne_ressentie, self.ligne_parois, self.ligne_p, self.ligne_pertes):
             ligne.set_data([], [])
 
     def _tracer_historique(self, historique):
@@ -106,6 +107,7 @@ class Vue:
         self.ligne_tint.set_data(t, historique.t_moyenne)
         self.ligne_text.set_data(t, historique.t_ext)
         self.ligne_parois.set_data(t, historique.t_parois_interieures)
+        self.ligne_ressentie.set_data(t, historique.t_ressentie)
         self.ligne_p.set_data(t, historique.puissance_radiateurs)
         self.ligne_pertes.set_data(t, historique.puissance_pertes)
 
@@ -157,7 +159,8 @@ def texte_etat(simulation):
     minutes = int(round(simulation.temps) // 60)
     etat = "MARCHE" if simulation.thermostat.allume else "arrêt"
     energie = simulation.bilan.radiateurs / JOULES_PAR_KWH
-    return (f"t = {minutes // 60:3d} h {minutes % 60:02d}   |   T moyenne {simulation.temperature_moyenne:5.2f} °C"
+    return (f"t = {minutes // 60:3d} h {minutes % 60:02d}   |   T air {simulation.temperature_moyenne:5.2f} °C"
+            f"   |   T ressentie {simulation.temperature_ressentie:5.2f} °C"
             f"   |   Text {simulation.t_ext:6.1f} °C   |   chauffage {etat:6s}   |   énergie {energie:6.2f} kWh")
 
 
