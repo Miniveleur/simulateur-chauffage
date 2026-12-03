@@ -150,6 +150,25 @@ Chaque profil suit une journée type d'hiver : minimum vers 7 h, maximum vers 15
 
 Ce sont des ordres de grandeur pour une station des Alpes du Nord en janvier. On pourra les remplacer par de vraies mesures (Météo-France) dans `simulateur_chauffage/profils.py`.
 
+## Campagne de simulation (en préparation)
+
+Le simulateur va servir à chiffrer, en kWh, ce que fait gagner un pilotage intelligent du chauffage par rapport à des pilotages classiques, pour une location au ski à La Plagne chauffée à l'électricité. Le détail est dans le document `Campagne_de_simulation.pdf` du projet. Rien n'est encore lancé.
+
+**Pilotages comparés**
+
+- Classiques : consigne fixe 19 °C, consigne fixe 21 °C (24 h sur 24), et double consigne 21 °C de 8 h à 21 h, 19 °C sinon.
+- Intelligent : réduit ou coupure pendant l'absence (hors-gel à 7 °C quand le logement est vide), relance pour avoir 20 °C ressentis (moyenne de l'air et des parois) au plus tard à l'arrivée, sans tolérance, et jamais moins de 19 °C la nuit.
+
+**Scénarios.** Une semaine de ski classique, et une rotation de location (départ à 12 h, un jour entier vide, arrivée à 12 h le surlendemain). Chaque semaine est précédée de 2 jours de chauffe pour mettre le béton dans un état réaliste.
+
+**Plan proposé (à valider).** Profils de Text doux, moyen et froid de décembre-janvier ; radiateur de 1000, 1500 ou 2000 W ; 1 à 4 occupants ; 3 niveaux d'isolation (béton nu, rénovation légère, isolé par l'extérieur) ; retour du ski à 16 h ou 18 h. Cela fait 432 situations. Pour chacune : les 3 pilotages classiques et le pilotage intelligent avec 6 températures de réduit (de 7 à 18 °C) et 5 erreurs de prévision de l'heure d'arrivée (−1 h, −30 min, exacte, +30 min, +1 h). Au total, environ 14 000 semaines simulées.
+
+**Coût de calcul.** Une semaine simulée prend environ 34 s sur un cœur. Le pas de calcul (environ 1 s) est imposé par la stabilité du schéma, donc décider toutes les 5 min ne coûte pas plus cher que toutes les 20 min. La campagne représente environ 135 h de calcul sur un cœur, soit environ 17 h sur une machine à 8 cœurs. Un maillage de 40 cm serait environ 5 fois plus rapide, à condition de vérifier que les résultats restent proches.
+
+**Validation d'abord.** Avant la campagne, on compare le simulateur aux ordres de grandeur connus, puis aux mesures des maisons jumelles du Fraunhofer IBP ([IEA EBC Annexe 58](https://www.ibp.fraunhofer.de/en/projects-references/bes_model_validation_validation_datasets_from_the_fraunhofer_ibp_twin_houses.html)), en reproduisant leur configuration.
+
+**Ensuite.** Simuler 3 chambres mitoyennes avec 3 emplois du temps différents, pour mesurer l'effet des chambres voisines sur la stratégie de chauffage.
+
 ## Changer la pièce
 
 La pièce est décrite dans un fichier TOML, sans toucher au code. Il suffit de copier `pieces/chambre_type.toml` et de modifier :
