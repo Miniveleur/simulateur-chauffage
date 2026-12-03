@@ -1,0 +1,4 @@
+modèle,UA ajouté (W/K),UA vers Text (W/K),UA vers voisins (W/K),RMSE sur le réglage (K)
+a priori,0.00,30.42,54.33,3.20
+pertes en plus vers l'extérieur,19.69,50.11,54.33,0.80
+pertes en plus vers les voisins à 22 °C,56.13,30.42,110.46,0.69
